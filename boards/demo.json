@@ -1,0 +1,65 @@
+{
+  "title": "Informatik & Allgemeinwissen",
+  "password": "demo",
+  "wrong_penalty_factor": 0.5,
+  "wrong_penalty_fixed": null,
+  "final": {
+    "category": "Masterfrage",
+    "question": "Wie viele IPv4-Adressen existieren theoretisch insgesamt (in Milliarden, auf 2 Nachkommastellen)?",
+    "question_image": null,
+    "answer": "ca. 4,29 Milliarden (2^32 = 4.294.967.296)",
+    "answer_image": null
+  },
+  "categories": [
+    {
+      "name": "Netzwerke",
+      "color": "emerald",
+      "questions": [
+        { "points": 100, "question": "Welcher Standard-Port wird für unverschlüsseltes HTTP verwendet?", "answer": "Port 80" },
+        { "points": 200, "question": "Wofür steht die Abkürzung DNS?", "answer": "Domain Name System" },
+        { "points": 300, "question": "Auf welcher Schicht des OSI-Modells arbeitet ein klassischer Switch?", "answer": "Schicht 2 (Sicherungsschicht / Data Link Layer)" }
+      ]
+    },
+    {
+      "name": "Linux & CLI",
+      "questions": [
+        { "points": 100, "question": "Mit welchem Befehl wechselt man im Terminal das aktuelle Verzeichnis?", "answer": "cd (change directory)" },
+        { "points": 200, "question": "Welcher Oktalwert entspricht den Dateirechten rwxr-xr-x?", "answer": "755" },
+        { "points": 300, "question": "Welches Signal sendet der Befehl 'kill' standardmäßig ohne weitere Parameter?", "answer": "SIGTERM (15)" }
+      ]
+    },
+    {
+      "name": "Kurioses",
+      "color": "purple",
+      "questions": [
+        { "points": 100, "question": "Nach welchem Tier ist das Maskottchen des Linux-Kernels benannt?", "answer": "Pinguin (Tux)" },
+        { "points": 200, "question": "Wie viele Bits ergeben ein Nibble?", "answer": "4 Bits" },
+        { "points": 300, "question": "Welches Insekt sorgte 1947 für den ersten dokumentierten Computer-'Bug'?", "answer": "Eine Motte (im Harvard Mark II)" }
+      ]
+    },
+    {
+      "name": "Logikschaltungen",
+      "color": "amber",
+      "questions": [
+        {
+          "points": 100,
+          "question": "Welche Funktion erfüllt dieses Gatter?",
+          "question_image": "https://upload.wikimedia.org/wikipedia/commons/c/c2/IEC_AND_label.svg?utm_source=de.wikipedia.org&utm_campaign=index&utm_content=original",
+          "answer": "Logisches UND, d.h. beide Eingänge müssen 1 sein, damit das Ergebnis 1 ist."
+        },
+        {
+          "points": 200,
+          "question": "Welchen Ausgangswert Y liefert diese Schaltung für A = 1 und B = 0?",
+          "question_image": "https://upload.wikimedia.org/wikipedia/commons/b/b1/IEC_NAND_label.svg?utm_source=de.wikipedia.org&utm_campaign=imageinfo&utm_content=original",
+          "answer": "Y = 1 (da NAND(1, 0) = 1)",
+          "answer_image": "https://upload.wikimedia.org/wikipedia/commons/b/b1/IEC_NAND_label.svg?utm_source=de.wikipedia.org&utm_campaign=imageinfo&utm_content=original"
+        },
+        {
+          "points": 300,
+          "question": "Vereinfache den booleschen Ausdruck: Y = (A AND 1) OR (B AND 0).",
+          "answer": "Y = A OR 0 = A."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quizlet Buzzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-white h-dvh flex flex-col justify-between select-none overflow-hidden pb-[env(safe-area-inset-bottom)]">
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="p-6 my-auto max-w-md mx-auto w-full space-y-4">
+        <h1 class="text-3xl font-bold text-center text-amber-400">Quizlet Buzzer</h1>
+        <form onsubmit="event.preventDefault(); connect();" class="space-y-4">
+            <div>
+                <label class="block text-sm text-slate-400 mb-1">Zugangscode (Board)</label>
+                <input id="code-input" type="text" placeholder="z.B. demo" class="w-full p-3 rounded bg-slate-800 border border-slate-700 text-lg uppercase">
+            </div>
+            <div>
+                <label class="block text-sm text-slate-400 mb-1">Teamname</label>
+                <input id="team-input" type="text" placeholder="Euer Teamname" class="w-full p-3 rounded bg-slate-800 border border-slate-700 text-lg">
+            </div>
+            <button type="submit" class="w-full py-4 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xl">
+                Beitreten
+            </button>
+        </form>
+        <p id="error-msg" class="text-red-400 text-center text-sm"></p>
+    </div>
+
+    <!-- Buzzer Screen -->
+    <div id="buzzer-screen" class="hidden flex-col h-full p-4">
+        <div class="flex justify-between items-center bg-slate-800 p-4 rounded-xl">
+            <div>
+                <div class="text-xs text-slate-400">TEAM</div>
+                <div id="display-team" class="text-xl font-bold"></div>
+            </div>
+            <div class="text-right">
+                <div class="text-xs text-slate-400">PUNKTE</div>
+                <div id="display-score" class="text-2xl font-mono font-bold text-amber-400">0</div>
+            </div>
+        </div>
+
+        <div id="buzzer-wrap" class="my-auto flex flex-col items-center justify-center flex-grow py-3 w-full min-h-0">
+            <button id="buzz-btn" onclick="sendBuzz()" disabled
+                class="w-full flex-grow max-h-[58dvh] rounded-3xl font-black text-4xl sm:text-5xl tracking-wider shadow-2xl transition-transform active:scale-95 flex items-center justify-center text-center p-6 bg-slate-700 text-slate-400 border-8 border-slate-600">
+                WARTEN...
+            </button>
+        </div>
+
+        <!-- Masterfrage auf Smartphone -->
+        <div id="final-panel" class="hidden my-auto w-full bg-slate-800 border-2 border-amber-400 rounded-2xl p-5 space-y-4">
+            <div class="text-xs uppercase tracking-wider text-amber-400 font-bold" id="final-cat">Masterfrage</div>
+
+            <!-- Phase 1: Einsatz -->
+            <div id="final-wager-step" class="hidden space-y-3">
+                <p class="text-sm text-slate-300">Die Frage wird gleich freigeschaltet. Gebt zuerst euren geheimen Einsatz ab.</p>
+                <form id="final-wager-form" onsubmit="event.preventDefault(); submitFinalWager();" class="space-y-3">
+                    <div>
+                        <label class="block text-xs uppercase text-slate-400 mb-1">
+                            Einsatz (0 bis <span id="final-max-wager" class="text-amber-400 font-mono">0</span> Pkt.)
+                        </label>
+                        <input id="final-wager" type="number" min="0" value="0" required
+                               class="w-full p-3 rounded-lg bg-slate-900 border border-slate-700 font-mono text-lg">
+                    </div>
+                    <button type="submit" class="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-lg">
+                        Einsatz abgeben
+                    </button>
+                </form>
+                <div id="final-wager-done" class="hidden bg-emerald-950/80 border border-emerald-500 text-emerald-200 p-3 rounded-xl text-sm text-center">
+                    ✓ Einsatz abgegeben – warte auf die Frage...
+                </div>
+            </div>
+
+            <!-- Phase 2: Antwort -->
+            <div id="final-answer-step" class="hidden space-y-3">
+                <div id="final-question" class="text-lg font-bold leading-snug"></div>
+                <form id="final-answer-form" onsubmit="event.preventDefault(); submitFinalAnswer();" class="space-y-3">
+                    <div>
+                        <label class="block text-xs uppercase text-slate-400 mb-1">Eure Antwort</label>
+                        <input id="final-answer" type="text" required placeholder="Antwort eingeben..."
+                               class="w-full p-3 rounded-lg bg-slate-900 border border-slate-700 text-lg">
+                    </div>
+                    <button type="submit" class="w-full py-3.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-lg">
+                        Antwort abgeben
+                    </button>
+                </form>
+                <div id="final-answer-done" class="hidden bg-emerald-950/80 border border-emerald-500 text-emerald-200 p-3 rounded-xl text-sm text-center">
+                    ✓ Antwort abgegeben – warte auf Auflösung...
+                </div>
+            </div>
+
+            <!-- Phase 3: Auflösung läuft -->
+            <div id="final-grading-step" class="hidden text-center text-sm text-slate-300 py-2">
+                Die Antworten werden jetzt auf dem Board ausgewertet.
+            </div>
+        </div>
+
+        <div id="status-bar" class="text-center text-slate-400 text-sm pb-2">
+            Verbunden
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let teamName = "";
+
+        // URL-Parameter ?code=demo automatisch übernehmen (praktisch für QR-Codes)
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('code')) {
+            document.getElementById('code-input').value = urlParams.get('code');
+        }
+
+        function connect() {
+            const code = document.getElementById('code-input').value.trim().toLowerCase();
+            teamName = document.getElementById('team-input').value.trim();
+            if (!code || !teamName) {
+                document.getElementById('error-msg').innerText = "Bitte Code und Teamnamen eingeben.";
+                return;
+            }
+
+            const storageKey = `jeopardy_team_${code}_${teamName}`;
+            const savedToken = localStorage.getItem(storageKey) || "";
+
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const url = `${proto}//${location.host}/ws/${encodeURIComponent(code)}/player/${encodeURIComponent(teamName)}?team_token=${encodeURIComponent(savedToken)}`;
+            ws = new WebSocket(url);
+
+            ws.onopen = () => {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('buzzer-screen').classList.remove('hidden');
+                document.getElementById('buzzer-screen').classList.add('flex');
+                document.getElementById('display-team').innerText = teamName;
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === "session" && data.team_token) {
+                    localStorage.setItem(storageKey, data.team_token);
+                    return;
+                }
+                updateUI(data);
+            };
+
+            ws.onclose = (e) => {
+                document.getElementById('login-screen').classList.remove('hidden');
+                document.getElementById('buzzer-screen').classList.add('hidden');
+                document.getElementById('buzzer-screen').classList.remove('flex');
+                if (e.code === 4004) {
+                    document.getElementById('error-msg').innerText = "Board nicht gefunden!";
+                } else if (e.code === 4003) {
+                    document.getElementById('error-msg').innerText = "Teamname bereits vergeben oder aktiv!";
+                } else {
+                    document.getElementById('error-msg').innerText = "Verbindung getrennt.";
+                }
+            };
+        }
+
+        function sendBuzz() {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action: "buzz" }));
+                if (navigator.vibrate) navigator.vibrate(50);
+            }
+        }
+
+        function submitFinalWager() {
+            const wager = parseInt(document.getElementById('final-wager').value, 10) || 0;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action: "submit_final_wager", wager }));
+            }
+        }
+
+        function submitFinalAnswer() {
+            const answer = document.getElementById('final-answer').value.trim();
+            if (!answer) return;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action: "submit_final_answer", answer }));
+            }
+        }
+
+        function updateUI(data) {
+            const state = data.state;
+            const score = state.scores[teamName] ?? 0;
+            document.getElementById('display-score').innerText = score;
+
+            const btn = document.getElementById('buzz-btn');
+            const status = document.getElementById('status-bar');
+            const buzzerWrap = document.getElementById('buzzer-wrap');
+            const finalPanel = document.getElementById('final-panel');
+
+            // Masterfrage aktiv?
+            if (state.final_phase && state.final_config) {
+                buzzerWrap.classList.add('hidden');
+                finalPanel.classList.remove('hidden');
+                document.getElementById('final-cat').innerText = state.final_config.category || 'Masterfrage';
+
+                const wagerStep = document.getElementById('final-wager-step');
+                const answerStep = document.getElementById('final-answer-step');
+                const gradingStep = document.getElementById('final-grading-step');
+
+                wagerStep.classList.add('hidden');
+                answerStep.classList.add('hidden');
+                gradingStep.classList.add('hidden');
+
+                if (state.final_phase === 'wagering') {
+                    wagerStep.classList.remove('hidden');
+                    const maxWager = Math.max(0, Number(score) || 0);
+                    document.getElementById('final-max-wager').innerText = maxWager;
+                    const wagerInput = document.getElementById('final-wager');
+                    wagerInput.max = maxWager;
+                    if (Number(wagerInput.value) > maxWager) wagerInput.value = maxWager;
+
+                    const wagerDone = (state.final_wager_teams || []).includes(teamName);
+                    document.getElementById('final-wager-form').classList.toggle('hidden', wagerDone);
+                    document.getElementById('final-wager-done').classList.toggle('hidden', !wagerDone);
+                    status.innerText = wagerDone ? "Warte auf Freischaltung der Frage..." : "Einsatz festlegen";
+                } else if (state.final_phase === 'answering') {
+                    answerStep.classList.remove('hidden');
+                    document.getElementById('final-question').innerText = state.final_config.question || '';
+                    const answerDone = (state.final_answer_teams || []).includes(teamName);
+                    document.getElementById('final-answer-form').classList.toggle('hidden', answerDone);
+                    document.getElementById('final-answer-done').classList.toggle('hidden', !answerDone);
+                    status.innerText = answerDone ? "Warte auf Auflösung..." : "Antwort eintippen";
+                } else if (state.final_phase === 'grading') {
+                    gradingStep.classList.remove('hidden');
+                    status.innerText = "Auswertung läuft...";
+                }
+                return;
+            }
+
+            // Regulärer Buzzer-Modus
+            finalPanel.classList.add('hidden');
+            buzzerWrap.classList.remove('hidden');
+
+            btn.className = "w-full flex-grow max-h-[58dvh] rounded-3xl font-black text-4xl sm:text-5xl tracking-wider shadow-2xl transition-transform active:scale-95 flex items-center justify-center text-center p-6 border-8 ";
+
+            if (!state.active_question || state.show_answer) {
+                btn.disabled = true;
+                btn.innerText = "WARTEN";
+                btn.classList.add("bg-slate-800", "text-slate-500", "border-slate-700");
+                status.innerText = "Warte auf nächste Frage...";
+            } else if (state.buzzed_team === teamName) {
+                btn.disabled = true;
+                btn.innerText = "DU BIST DRAN!";
+                btn.classList.add("bg-emerald-500", "text-slate-950", "border-emerald-300", "animate-pulse");
+                status.innerText = "Antwort jetzt nennen!";
+            } else if (state.buzzed_team !== null) {
+                btn.disabled = true;
+                btn.innerText = "GESPERRT";
+                btn.classList.add("bg-amber-600", "text-white", "border-amber-400");
+                status.innerText = `${state.buzzed_team} antwortet gerade...`;
+            } else if (state.locked_teams.includes(teamName)) {
+                btn.disabled = true;
+                btn.innerText = "FALSCH";
+                btn.classList.add("bg-red-950", "text-red-400", "border-red-800");
+                status.innerText = "Für diese Frage gesperrt.";
+            } else {
+                btn.disabled = false;
+                btn.innerText = "BUZZ!";
+                btn.classList.add("bg-red-600", "hover:bg-red-500", "text-white", "border-red-400", "cursor-pointer");
+                status.innerText = `${state.active_question.category_name} (${state.active_question.points} Pkt.)`;
+            }
+        }
+    </script>
+</body>
+</html>

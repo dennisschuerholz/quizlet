@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quizlet Spielleiter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen flex flex-col">
+
+    <!-- Login -->
+    <div id="login-screen" class="p-6 my-auto max-w-md mx-auto w-full space-y-4">
+        <h1 class="text-2xl font-bold text-amber-400">Spielleiter-Login</h1>
+        <form onsubmit="event.preventDefault(); loginHost();" class="space-y-4">
+            <div>
+                <label class="block text-xs uppercase text-slate-400 mb-1">Board-Code</label>
+                <input id="code-input" type="text" placeholder="z.B. demo" class="w-full p-3 rounded-lg bg-slate-900 border border-slate-700 uppercase">
+            </div>
+            <div>
+                <label class="block text-xs uppercase text-slate-400 mb-1">Passwort</label>
+                <input id="pw-input" type="password" placeholder="Passwort" class="w-full p-3 rounded-lg bg-slate-900 border border-slate-700">
+            </div>
+            <button type="submit" class="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg">
+                Anmelden
+            </button>
+        </form>
+        <p id="login-error" class="text-red-400 text-sm text-center"></p>
+    </div>
+
+    <!-- Spielleiter-Steuerung -->
+    <div id="host-screen" class="hidden flex-col flex-grow p-4 space-y-4 max-w-2xl mx-auto w-full">
+        <div class="flex justify-between items-center border-b border-slate-800 pb-3">
+            <div>
+                <div class="text-xs text-amber-400 uppercase font-bold">Spielleiter-Ansicht</div>
+                <h1 id="host-title" class="text-xl font-bold"></h1>
+            </div>
+            <button onclick="logoutHost()" class="px-3 py-1.5 bg-slate-800 text-slate-300 rounded text-xs border border-slate-700">
+                Logout
+            </button>
+        </div>
+
+        <!-- Aktive Frage + Geheime Lösung -->
+        <div id="active-panel" class="hidden bg-blue-950/80 border-2 border-amber-400 rounded-xl p-4 space-y-4">
+            <div class="flex justify-between items-center text-xs uppercase tracking-wider text-amber-300 font-bold">
+                <span id="active-meta"></span>
+                <span id="active-status" class="px-2 py-0.5 rounded bg-slate-900/80 text-slate-200"></span>
+            </div>
+
+            <div>
+                <div class="text-xs uppercase text-slate-400 mb-1">Frage</div>
+                <div id="active-question" class="text-lg font-semibold leading-snug"></div>
+                <img id="host-q-img" src="" alt="Fragenbild"
+                     class="hidden mt-2 max-h-48 w-auto min-w-[50%] rounded-lg bg-white p-1.5 object-contain">
+            </div>
+
+            <div class="bg-emerald-950/90 border border-emerald-500/70 rounded-lg p-3 space-y-2">
+                <div class="text-xs uppercase text-emerald-400 font-bold">Lösung (nur Spielleiter)</div>
+                <div id="active-answer" class="text-lg font-bold text-emerald-200"></div>
+                <img id="host-a-img" src="" alt="Lösungsbild"
+                     class="hidden max-h-40 w-auto min-w-[50%] rounded-lg bg-white p-1.5 object-contain">
+            </div>
+
+            <!-- Buzzer-Aktion -->
+            <div id="buzz-controls" class="hidden bg-amber-500 text-slate-950 p-3 rounded-lg space-y-3">
+                <div class="font-black text-lg">🔔 Buzzer: <span id="buzz-team"></span></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="host-btn-correct" onclick="sendAction('answer_correct')" class="py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg">
+                        ✓ Richtig
+                    </button>
+                    <button id="host-btn-wrong" onclick="sendAction('answer_wrong')" class="py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg">
+                        ✗ Falsch
+                    </button>
+                </div>
+                <button id="host-btn-timer" onclick="sendAction('start_timer')" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold rounded-lg text-sm">
+                    ⏱ Antwort-Timer starten
+                </button>
+            </div>
+
+            <div id="locked-teams" class="text-xs text-red-300"></div>
+
+            <!-- Abbrechen / Lösung zeigen / Schließen -->
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-blue-800">
+                <button id="btn-reveal" onclick="sendAction('reveal_answer')" class="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 rounded-lg text-sm font-semibold">
+                    Lösung zeigen / Abbrechen
+                </button>
+                <button id="btn-close" onclick="sendAction('close_question')" class="py-2.5 px-3 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-sm font-bold">
+                    Zurück zum Board
+                </button>
+            </div>
+        </div>
+
+        <!-- Fragenauswahl -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 font-bold">Frage auswählen</h2>
+            <div id="selector-grid" class="space-y-3"></div>
+        </div>
+
+        <!-- Punktestand -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+            <h2 class="text-xs uppercase tracking-wider text-slate-400 font-bold">Teams & Punkte (Tippen für Korrektur)</h2>
+            <div id="host-scores" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Masterfrage-Steuerung -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div class="flex justify-between items-center">
+                <h2 class="text-xs uppercase tracking-wider text-amber-400 font-bold">Masterfrage</h2>
+                <span id="host-final-phase" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">Inaktiv</span>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                <button id="host-btn-start-final" onclick="sendAction('start_final')"
+                        class="px-4 py-2 bg-indigo-700 hover:bg-indigo-600 text-white font-bold rounded-lg text-sm">
+                    1. Masterfrage starten (Einsatz)
+                </button>
+                <button id="host-btn-open-final-q" onclick="sendAction('open_final_question')"
+                        class="hidden px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-sm">
+                    2. Frage freischalten
+                </button>
+                <button id="host-btn-reveal-final" onclick="sendAction('reveal_final')"
+                        class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-sm">
+                    3. Antworten aufdecken &amp; bewerten
+                </button>
+                <button id="host-btn-reveal-final-answer" onclick="sendAction('reveal_final_answer')"
+                        class="hidden px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-sm">
+                    4. Antwort freischalten
+                </button>
+                <button id="host-btn-end-final" onclick="sendAction('end_final')"
+                        class="hidden px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm border border-slate-700">
+                    Masterfrage beenden
+                </button>
+            </div>
+
+            <div id="host-final-details" class="hidden space-y-3 pt-2 border-t border-slate-800">
+                <div class="text-sm"><span class="text-slate-400">Kategorie:</span> <span id="host-final-cat" class="font-bold text-amber-300"></span></div>
+                <div class="text-sm"><span class="text-slate-400">Frage:</span> <span id="host-final-q" class="font-semibold"></span></div>
+                <div class="text-sm bg-emerald-950/70 border border-emerald-600/50 p-2.5 rounded-lg">
+                    <span class="text-emerald-400 font-bold text-xs uppercase block">Lösung</span>
+                    <span id="host-final-a" class="font-bold text-emerald-200"></span>
+                </div>
+                <div id="host-final-submissions" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let currentCode = "";
+
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('code')) document.getElementById('code-input').value = params.get('code');
+
+        // Gespeichertes Session-Token prüfen
+        const savedCode = sessionStorage.getItem('jeopardy_host_code');
+        const savedToken = sessionStorage.getItem('jeopardy_host_token');
+        if (savedCode && savedToken) {
+            openSocket(savedCode, savedToken);
+        }
+
+        async function loginHost() {
+            const code = document.getElementById('code-input').value.trim().toLowerCase();
+            const password = document.getElementById('pw-input').value;
+            const errEl = document.getElementById('login-error');
+            errEl.innerText = "";
+
+            if (!code) {
+                errEl.innerText = "Bitte Board-Code eingeben.";
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code, password })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    errEl.innerText = data.detail || "Login fehlgeschlagen.";
+                    return;
+                }
+                sessionStorage.setItem('jeopardy_host_code', code);
+                sessionStorage.setItem('jeopardy_host_token', data.token);
+                openSocket(code, data.token);
+            } catch {
+                errEl.innerText = "Server nicht erreichbar.";
+            }
+        }
+
+        function logoutHost() {
+            sessionStorage.removeItem('jeopardy_host_code');
+            sessionStorage.removeItem('jeopardy_host_token');
+            if (ws) ws.close();
+            location.reload();
+        }
+
+        function openSocket(code, token) {
+            currentCode = code;
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(code)}/host?token=${encodeURIComponent(token)}`);
+
+            ws.onopen = () => {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('host-screen').classList.remove('hidden');
+                document.getElementById('host-screen').classList.add('flex');
+            };
+
+            ws.onmessage = (e) => renderHost(JSON.parse(e.data));
+
+            ws.onclose = (e) => {
+                if (e.code === 4001) {
+                    sessionStorage.removeItem('jeopardy_host_token');
+                    document.getElementById('host-screen').classList.add('hidden');
+                    document.getElementById('login-screen').classList.remove('hidden');
+                    document.getElementById('login-error').innerText = "Sitzung ungültig oder Passwort geändert.";
+                }
+            };
+        }
+
+        function sendAction(action, payload = {}) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action, ...payload }));
+            }
+        }
+
+        function manualScore(team) {
+            const val = prompt(`Punkteänderung für ${team} (z.B. 100 oder -50):`);
+            if (val !== null && !isNaN(parseInt(val, 10))) {
+                sendAction("adjust_score", { team, delta: parseInt(val, 10) });
+            }
+        }
+
+        function releaseTeamLock(team) {
+            if (confirm(`Namens-Sperre für "${team}" wirklich freigeben? Das Team erhält beim nächsten Beitritt ein neues Token.`)) {
+                sendAction("release_team_lock", { team });
+            }
+        }
+
+        function renderFinalHost(data) {
+            const state = data.state;
+            const phase = state.final_phase;
+            const cfg = state.final_config;
+
+            const phaseBadge = document.getElementById('host-final-phase');
+            const btnStart = document.getElementById('host-btn-start-final');
+            const btnOpenQ = document.getElementById('host-btn-open-final-q');
+            const btnReveal = document.getElementById('host-btn-reveal-final');
+            const btnRevealAnswer = document.getElementById('host-btn-reveal-final-answer');
+            const btnEnd = document.getElementById('host-btn-end-final');
+            const details = document.getElementById('host-final-details');
+
+            console.log(phase + " : "  +state.show_answer);
+            btnStart.classList.toggle('hidden', Boolean(phase) || !cfg);
+            btnOpenQ.classList.toggle('hidden', phase !== 'wagering');
+            btnReveal.classList.toggle('hidden', phase !== 'answering');
+            btnRevealAnswer.classList.toggle('hidden', !(phase === 'grading' && !state.show_answer));
+            btnEnd.classList.toggle('hidden', !phase);
+            details.classList.toggle('hidden', !phase || !cfg);
+
+            const phaseLabels = {
+                wagering: "1/3 Einsätze laufen",
+                answering: "2/3 Antworten laufen",
+                grading: "3/3 Auswertung"
+            };
+            phaseBadge.innerText = phase ? (phaseLabels[phase] || phase) : (cfg ? "Bereit" : "Nicht konfiguriert");
+
+            if (!phase || !cfg) return;
+
+            document.getElementById('host-final-cat').innerText = cfg.category || "Masterfrage";
+            document.getElementById('host-final-q').innerText = cfg.question || "";
+            document.getElementById('host-final-a').innerText = cfg.answer || "—";
+
+            const subsEl = document.getElementById('host-final-submissions');
+            subsEl.innerHTML = "";
+            const subs = state.final_submissions || {};
+            const teams = Object.keys(state.scores);
+
+            teams.forEach((team) => {
+                const sub = subs[team] || {};
+                const wagerInfo = sub.wager_submitted ? `${sub.wager} Pkt.` : "noch kein Einsatz";
+                const answerInfo = sub.answer_submitted ? `„${sub.answer}“` : "noch keine Antwort";
+
+                const card = document.createElement('div');
+                card.className = "bg-slate-800 border border-slate-700 rounded-lg p-3 space-y-2";
+
+                let controlsHtml = "";
+                if (phase === 'grading' && sub.answer_submitted) {
+                    const rightActive = sub.graded === true ? "ring-2 ring-white" : "opacity-80";
+                    const wrongActive = sub.graded === false ? "ring-2 ring-white" : "opacity-80";
+
+                    controlsHtml = `
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-700">
+                            ${!sub.revealed
+                                ? `<button data-role="reveal" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-xs">Auf Board aufdecken</button>`
+                                : `<span class="text-xs text-emerald-400 font-semibold">Aufgedeckt</span>`
+                            }
+                            <div class="flex gap-1.5">
+                                <button data-role="correct"
+                                        class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded text-xs ${rightActive}">
+                                    ✓ Richtig (+${sub.wager || 0})
+                                </button>
+                                <button data-role="wrong"
+                                        class="px-2.5 py-1 bg-red-600 hover:bg-red-500 text-white font-bold rounded text-xs ${wrongActive}">
+                                    ✗ Falsch (-${sub.wager || 0})
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="font-bold text-white"></span>
+                        <span class="font-mono text-amber-400 text-xs">Einsatz: ${wagerInfo}</span>
+                    </div>
+                    <div class="text-sm text-slate-200">Antwort: <span class="font-semibold answer-val"></span></div>
+                    ${controlsHtml}
+                `;
+
+                // Teamname & Antwort per textContent setzen (verhindert auch Sonderzeichen-/HTML-Probleme)
+                card.querySelector('.font-bold.text-white').textContent = team;
+                card.querySelector('.answer-val').textContent = answerInfo;
+
+                const revealBtn = card.querySelector('[data-role="reveal"]');
+                if (revealBtn) {
+                    revealBtn.addEventListener('click', () => sendAction('reveal_final_team', { team }));
+                }
+                const correctBtn = card.querySelector('[data-role="correct"]');
+                if (correctBtn) {
+                    correctBtn.addEventListener('click', () => sendAction('grade_final_team', { team, correct: true }));
+                }
+                const wrongBtn = card.querySelector('[data-role="wrong"]');
+                if (wrongBtn) {
+                    wrongBtn.addEventListener('click', () => sendAction('grade_final_team', { team, correct: false }));
+                }
+
+                subsEl.appendChild(card);
+            });
+        }
+
+        function renderHost(data) {
+            document.getElementById('host-title').innerText = data.title;
+            const state = data.state;
+            const aq = state.active_question;
+
+            // Aktive Frage
+            const activePanel = document.getElementById('active-panel');
+            if (!aq) {
+                activePanel.classList.add('hidden');
+            } else {
+                activePanel.classList.remove('hidden');
+                document.getElementById('active-meta').innerText = `${aq.category_name} • ${aq.points} Pkt.`;
+                document.getElementById('active-status').innerText = state.show_answer
+                    ? "Lösung offen"
+                    : (state.buzzed_team ? `Buzz: ${state.buzzed_team}` : "Buzzer frei");
+                document.getElementById('active-question').innerText = aq.question;
+                document.getElementById('active-answer').innerText = aq.answer || "—";
+
+                const buzzControls = document.getElementById('buzz-controls');
+                if (state.buzzed_team && !state.show_answer) {
+                    const pts = Number(aq.points) || 0;
+                    const penalty = Number(aq.wrong_penalty ?? Math.floor(pts * 0.5));
+                    document.getElementById('host-btn-correct').innerText = `✓ Richtig (+${pts} Pkt.)`;
+                    document.getElementById('host-btn-wrong').innerText = `✗ Falsch (-${penalty} Pkt.)`;
+                    buzzControls.classList.remove('hidden');
+                    document.getElementById('buzz-team').innerText = state.buzzed_team;
+                    const timerBtn = document.getElementById('host-btn-timer');
+                    const dur = Number(state.timer_duration || 10);
+                    timerBtn.innerText = state.timer_end
+                        ? `⏱ Timer läuft (${dur}s) – neu starten`
+                        : `⏱ Antwort-Timer starten (${dur}s)`;
+                } else {
+                    buzzControls.classList.add('hidden');
+                }
+
+                const hQImg = document.getElementById('host-q-img');
+                if (aq.question_image) {
+                    hQImg.src = aq.question_image;
+                    hQImg.classList.remove('hidden');
+                } else {
+                    hQImg.src = "";
+                    hQImg.classList.add('hidden');
+                }
+
+                const hAImg = document.getElementById('host-a-img');
+                if (aq.answer_image) {
+                    hAImg.src = aq.answer_image;
+                    hAImg.classList.remove('hidden');
+                } else {
+                    hAImg.src = "";
+                    hAImg.classList.add('hidden');
+                }
+
+                document.getElementById('locked-teams').innerText = state.locked_teams.length
+                    ? `Gesperrt: ${state.locked_teams.join(", ")}`
+                    : "";
+            }
+
+            // Fragen-Auswahl
+            const selGrid = document.getElementById('selector-grid');
+            selGrid.innerHTML = "";
+            data.categories.forEach((cat, cIdx) => {
+                const row = document.createElement('div');
+                row.className = "space-y-1.5";
+                row.innerHTML = `<div class="text-sm font-bold text-blue-300">${cat.name}</div>`;
+                const btns = document.createElement('div');
+                btns.className = "flex flex-wrap gap-2";
+
+                cat.questions.forEach((q, qIdx) => {
+                    const qId = `${cIdx}_${qIdx}`;
+                    const played = state.played.includes(qId);
+                    const b = document.createElement('button');
+                    b.disabled = played || Boolean(aq) || Boolean(state.final_phase);
+                    b.className = played
+                        ? "px-3 py-2 rounded bg-slate-800/40 text-slate-600 text-sm line-through cursor-not-allowed"
+                        : "px-3 py-2 rounded bg-blue-900 hover:bg-blue-800 disabled:opacity-40 text-amber-300 font-bold text-sm border border-blue-700";
+                    b.innerText = `${q.points}`;
+                    if (!played && !aq && !state.final_phase) {
+                        b.onclick = () => sendAction("select_question", { cat: cIdx, q: qIdx });
+                    }
+                    btns.appendChild(b);
+                });
+
+                row.appendChild(btns);
+                selGrid.appendChild(row);
+            });
+
+            // Masterfrage-Panel
+            renderFinalHost(data);
+
+            // Scores & Namens-Sperre
+            const scoresEl = document.getElementById('host-scores');
+            scoresEl.innerHTML = "";
+            Object.entries(state.scores).forEach(([team, pts]) => {
+                const row = document.createElement('div');
+                row.className = "flex items-center gap-1 bg-slate-800 rounded-lg border border-slate-700 overflow-hidden";
+
+                const scoreBtn = document.createElement('button');
+                scoreBtn.onclick = () => manualScore(team);
+                scoreBtn.title = "Punkte manuell anpassen";
+                scoreBtn.className = "px-3 py-2 hover:bg-slate-700 text-sm flex items-center gap-2";
+                scoreBtn.innerHTML = `<span class="font-semibold">${team}</span><span class="font-mono font-bold text-amber-400">${pts}</span>`;
+
+                const unlockBtn = document.createElement('button');
+                unlockBtn.onclick = () => releaseTeamLock(team);
+                unlockBtn.title = `Namens-Sperre für "${team}" freigeben`;
+                unlockBtn.className = "px-2.5 py-2 hover:bg-red-900/70 text-slate-400 hover:text-red-200 border-l border-slate-700 text-xs";
+                unlockBtn.innerText = "🔓";
+
+                row.appendChild(scoreBtn);
+                row.appendChild(unlockBtn);
+                scoresEl.appendChild(row);
+            });
+        }
+    </script>
+</body>
+</html>

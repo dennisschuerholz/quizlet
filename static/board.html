@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Quizlet Board</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen flex flex-col">
+
+    <!-- Code Auswahl -->
+    <div id="setup-screen" class="m-auto bg-slate-900 p-8 rounded-xl border border-slate-800 space-y-4 w-full max-w-md">
+        <h1 class="text-2xl font-bold text-amber-400">Quizlet Board öffnen</h1>
+        <form onsubmit="event.preventDefault(); connectHost();" class="space-y-4">
+            <input id="board-code" type="text" placeholder="Board-Code (z.B. demo)" class="w-full p-3 rounded bg-slate-800 border border-slate-700 uppercase">
+            <input id="board-password" type="password" placeholder="Board-Passwort (z.B. demo)" class="w-full p-3 rounded bg-slate-800 border border-slate-700">
+            <button type="submit" class="w-full py-3 bg-amber-500 text-slate-950 font-bold rounded hover:bg-amber-400">
+                Board laden
+            </button>
+        </form>
+        <p id="host-error" class="text-red-400 text-sm"></p>
+    </div>
+
+    <!-- Haupt-Board -->
+    <div id="main-screen" class="hidden flex-col flex-grow p-6 space-y-6">
+        <!-- Header -->
+        <div class="flex justify-between items-center border-b border-slate-800 pb-4">
+            <h1 id="board-title" class="text-3xl font-black text-amber-400"></h1>
+            <button onclick="resetBoard()" class="px-4 py-2 bg-slate-800 hover:bg-red-900 text-xs text-slate-300 rounded border border-slate-700">
+                Spielstand zurücksetzen
+            </button>
+        </div>
+
+        <!-- Kategorien & Fragen Grid -->
+        <div id="grid-container" class="grid gap-4 flex-grow"></div>
+
+        <!-- Untere Leiste: Scoreboard links, Beitreten + QR-Code rechts -->
+        <div class="bg-slate-900 p-4 rounded-xl border border-slate-800 flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+            <div class="flex-grow w-full">
+                <h2 class="text-xs uppercase tracking-wider text-slate-400 mb-3">Punktestand (Klick für manuelle Korrektur)</h2>
+                <div id="scoreboard" class="flex flex-wrap gap-4"></div>
+            </div>
+
+            <div class="flex items-center gap-4 bg-slate-950/70 border border-slate-800 px-4 py-3 rounded-xl shrink-0">
+                <div class="text-base space-y-0.5">
+                    <div class="text-lg uppercase tracking-wider text-slate-400 font-bold">Smartphone-Buzzer</div>
+                    <div>Beitreten unter <span id="join-url" class="text-white font-mono"></span></div>
+                    <div>Code: <span id="display-code" class="font-bold text-amber-400"></span></div>
+                </div>
+                <button onclick="openQrModal()" title="QR-Code vergrößern"
+                        class="p-1.5 bg-white rounded-lg hover:scale-105 transition cursor-pointer shrink-0">
+                    <div id="qr-mini"></div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fragen-Modal -->
+    <!-- Fragen-Modal -->
+    <div id="question-modal" class="hidden fixed inset-0 bg-slate-950/95 flex items-center justify-center p-4 md:p-6 z-50 overflow-y-auto">
+        <div class="max-w-6xl w-full bg-blue-950 border-4 border-amber-400 rounded-2xl p-6 md:p-8 text-center space-y-6 shadow-2xl my-auto">
+            <div class="text-amber-400 font-bold tracking-widest uppercase text-lg md:text-xl" id="modal-meta"></div>
+
+            <div class="text-3xl md:text-5xl font-bold leading-snug" id="modal-question"></div>
+
+            <!-- Fragenbild -->
+            <div id="modal-q-img-wrap" class="hidden flex justify-center">
+                <img id="modal-q-img" src="" alt="Fragenbild"
+                     class="max-h-[52vh] w-auto max-w-full min-w-[50%] rounded-xl bg-white p-2 shadow-xl object-contain">
+            </div>
+
+            <!-- Lösung (wenn eingeblendet) -->
+            <div id="modal-answer-box" class="hidden bg-emerald-950/90 border-2 border-emerald-400 p-6 rounded-xl space-y-4">
+                <div class="text-xs uppercase tracking-wider text-emerald-300 font-bold">Lösung</div>
+                <div id="modal-answer" class="text-2xl md:text-4xl font-bold text-emerald-200"></div>
+                <div id="modal-a-img-wrap" class="hidden flex justify-center">
+                    <img id="modal-a-img" src="" alt="Lösungsbild"
+                         class="max-h-[42vh] w-auto max-w-full min-w-[50%] rounded-xl bg-white p-2 shadow-lg object-contain">
+                </div>
+            </div>
+
+            <!-- Aktives Buzzer-Team -->
+            <div id="buzzed-box" class="hidden bg-amber-500 text-slate-950 p-5 rounded-xl space-y-4">
+                <div class="text-2xl md:text-3xl font-black">🔔 <span id="buzzed-team-name"></span> hat gebuzzert!</div>
+
+                <!-- Manueller Timer-Balken nach Aufruf des Teams -->
+                <div id="timer-wrap" class="hidden space-y-1.5 text-left">
+                    <div class="flex justify-between text-xs font-black uppercase tracking-wider text-slate-900">
+                        <span>Antwortzeit</span>
+                        <span id="timer-seconds">10.0s</span>
+                    </div>
+                    <div class="w-full h-8 bg-slate-900/25 rounded-full overflow-hidden border border-slate-900/30">
+                        <div id="timer-bar" class="h-full bg-slate-950 transition-none w-full"></div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap justify-center gap-4">
+                    <button id="board-btn-correct" onclick="sendAction('answer_correct')" class="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-lg">
+                        ✓ Richtig
+                    </button>
+                    <button id="board-btn-wrong" onclick="sendAction('answer_wrong')" class="px-6 py-3 bg-red-600 hover:bg-red-500 text-white font-bold rounded-lg text-lg">
+                        ✗ Falsch
+                    </button>
+                </div>
+            </div>
+
+            <!-- Gesperrte Teams anzeigen -->
+            <div id="locked-info" class="text-sm text-red-300"></div>
+
+            <!-- Spielleiter-Steuerung -->
+            <div class="pt-4 border-t border-blue-800 flex justify-center gap-4">
+                <button id="btn-reveal" onclick="sendAction('reveal_answer')" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-sm font-semibold">
+                    Lösung einblenden / Abbrechen
+                </button>
+                <button id="btn-close" onclick="sendAction('close_question')" class="hidden px-6 py-2.5 bg-amber-500 text-slate-950 font-bold rounded-lg">
+                    Zurück zum Board
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- QR-Code Vergrößerung -->
+    <div id="qr-modal" onclick="closeQrModal()"
+         class="hidden fixed inset-0 bg-slate-950/90 flex items-center justify-center p-6 z-50 cursor-pointer">
+        <div onclick="event.stopPropagation()"
+             class="bg-slate-900 border-2 border-amber-400 rounded-2xl p-8 max-w-xl w-full text-center space-y-5 shadow-2xl cursor-default">
+            <h3 class="text-4xl font-black text-amber-400">Jetzt beitreten</h3>
+            <div class="flex justify-center">
+                <div id="qr-large" class="p-4 bg-white rounded-xl"></div>
+            </div>
+            <div class="text-xl space-y-1">
+                <div id="qr-modal-url" class="font-mono text-slate-200 break-all"></div>
+                <div class="text-slate-400">Board-Code: <span id="qr-modal-code" class="font-bold text-amber-400"></span></div>
+            </div>
+            <button onclick="closeQrModal()" class="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg text-sm">
+                Schließen
+            </button>
+        </div>
+    </div>
+
+    <!-- Masterfrage-Overlay -->
+    <div id="final-modal" class="hidden fixed inset-0 bg-slate-950/95 flex flex-col justify-between p-6 md:p-8 z-40 overflow-y-auto">
+        <div class="max-w-6xl w-full mx-auto bg-indigo-950/90 border-4 border-amber-400 rounded-2xl p-6 md:p-8 text-center space-y-5 shadow-2xl">
+            <div id="final-board-cat" class="text-amber-400 font-black tracking-widest uppercase text-xl md:text-2xl"></div>
+
+            <div id="final-board-hidden-msg" class="hidden text-2xl md:text-4xl font-bold text-indigo-200 py-6">
+                Teams geben geheim ihren Einsatz ab...
+            </div>
+
+            <div id="final-board-q-wrap" class="hidden space-y-4">
+                <div id="final-board-question" class="text-3xl md:text-5xl font-bold leading-snug"></div>
+                <img id="final-board-q-img" src="" alt="Finalfrage Bild"
+                     class="hidden mx-auto max-h-[36vh] w-auto rounded-xl bg-white p-2 object-contain">
+            </div>
+
+            <div id="final-board-answer-box" class="hidden bg-emerald-950/90 border-2 border-emerald-400 p-5 rounded-xl space-y-3">
+                <div class="text-xs uppercase tracking-wider text-emerald-300 font-bold">Lösung</div>
+                <div id="final-board-answer" class="text-2xl md:text-4xl font-bold text-emerald-200"></div>
+                <img id="final-board-a-img" src="" alt="Finalantwort Bild"
+                     class="hidden mx-auto max-h-[28vh] w-auto rounded-xl bg-white p-2 object-contain">
+            </div>
+        </div>
+
+        <!-- Teams in groß unter dem Fragenbereich -->
+        <div class="max-w-6xl w-full mx-auto pt-6">
+            <div id="final-board-teams" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let currentCode = "";
+
+        async function connectHost() {
+            currentCode = document.getElementById('board-code').value.trim().toLowerCase();
+            const password = document.getElementById('board-password').value;
+            const errEl = document.getElementById('host-error');
+            errEl.innerText = "";
+            if (!currentCode) return;
+
+            try {
+                const res = await fetch('/api/auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: currentCode, password })
+                });
+                const authData = await res.json();
+                if (!res.ok) {
+                    errEl.innerText = authData.detail || "Zugriff verweigert.";
+                    return;
+                }
+
+                const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+                ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(currentCode)}/host?token=${encodeURIComponent(authData.token)}`);
+
+                ws.onopen = () => {
+                    const joinUrl = `${location.origin}/?code=${encodeURIComponent(currentCode)}`;
+                    document.getElementById('setup-screen').classList.add('hidden');
+                    document.getElementById('main-screen').classList.remove('hidden');
+                    document.getElementById('main-screen').classList.add('flex');
+                    document.getElementById('display-code').innerText = currentCode;
+                    document.getElementById('join-url').innerText = `${location.origin}`; // joinUrl;
+                    renderQrCodes(joinUrl, currentCode);
+                };
+
+                ws.onmessage = (e) => renderBoard(JSON.parse(e.data));
+                ws.onclose = () => {
+                    document.getElementById('main-screen').classList.add('hidden');
+                    document.getElementById('setup-screen').classList.remove('hidden');
+                    errEl.innerText = "Verbindung getrennt.";
+                };
+            } catch {
+                errEl.innerText = "Server nicht erreichbar.";
+            }
+        }
+
+        function sendAction(action, payload = {}) {
+            if (ws) ws.send(JSON.stringify({ action, ...payload }));
+        }
+
+        function resetBoard() {
+            if (confirm("Wirklich alle gespielten Fragen und Punkte zurücksetzen?")) {
+                sendAction("reset_board");
+            }
+        }
+
+        function manualScore(team) {
+            const val = prompt(`Punkteänderung für ${team} (z.B. 100 oder -50):`);
+            if (val !== null && !isNaN(parseInt(val))) {
+                sendAction("adjust_score", { team, delta: parseInt(val) });
+            }
+        }
+
+        let audioCtx = null;
+        let lastBuzzedTeam = null;
+        let currentTimerEnd = null;
+        let currentTimerDuration = 10;
+        let timerRafId = null;
+
+        function playBuzzSound() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!audioCtx) audioCtx = new AudioContext();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(330, now + 0.14);
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(0.25, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(now);
+                osc.stop(now + 0.36);
+            } catch (e) {
+                // Audio ggf. blockiert, solange noch keine Nutzerinteraktion stattfand
+            }
+        }
+
+        function updateTimerAnimation() {
+            const wrap = document.getElementById('timer-wrap');
+            const bar = document.getElementById('timer-bar');
+            const label = document.getElementById('timer-seconds');
+
+            if (!currentTimerEnd) {
+                wrap.classList.add('hidden');
+                timerRafId = null;
+                return;
+            }
+
+            wrap.classList.remove('hidden');
+            const nowSec = Date.now() / 1000;
+            const remaining = Math.max(0, currentTimerEnd - nowSec);
+            const pct = Math.max(0, Math.min(100, (remaining / Math.max(0.1, currentTimerDuration)) * 100));
+
+            bar.style.width = `${pct}%`;
+            label.innerText = `${remaining.toFixed(1)}s`;
+
+            if (remaining > 0) {
+                timerRafId = requestAnimationFrame(updateTimerAnimation);
+            } else {
+                bar.classList.add('bg-red-700');
+                timerRafId = null;
+            }
+        }
+
+        function syncTimer(timerEnd, duration) {
+            currentTimerEnd = timerEnd || null;
+            currentTimerDuration = Number(duration || 10);
+            const bar = document.getElementById('timer-bar');
+            bar.classList.remove('bg-red-700');
+            if (timerRafId) {
+                cancelAnimationFrame(timerRafId);
+                timerRafId = null;
+            }
+            updateTimerAnimation();
+        }
+
+        const CATEGORY_THEMES = {
+            blue: {
+                header: "bg-blue-900 border-blue-700 text-white",
+                tile: "bg-blue-950 hover:bg-blue-800 border-blue-600 text-amber-300"
+            },
+            emerald: {
+                header: "bg-emerald-900 border-emerald-700 text-emerald-50",
+                tile: "bg-emerald-950 hover:bg-emerald-800 border-emerald-600 text-emerald-300"
+            },
+            purple: {
+                header: "bg-purple-900 border-purple-700 text-purple-50",
+                tile: "bg-purple-950 hover:bg-purple-800 border-purple-600 text-purple-300"
+            },
+            rose: {
+                header: "bg-rose-900 border-rose-700 text-rose-50",
+                tile: "bg-rose-950 hover:bg-rose-800 border-rose-600 text-rose-300"
+            },
+            cyan: {
+                header: "bg-cyan-900 border-cyan-700 text-cyan-50",
+                tile: "bg-cyan-950 hover:bg-cyan-800 border-cyan-600 text-cyan-300"
+            },
+            amber: {
+                header: "bg-amber-900 border-amber-700 text-amber-50",
+                tile: "bg-amber-950 hover:bg-amber-800 border-amber-600 text-amber-200"
+            },
+            indigo: {
+                header: "bg-indigo-900 border-indigo-700 text-indigo-50",
+                tile: "bg-indigo-950 hover:bg-indigo-800 border-indigo-600 text-indigo-300"
+            }
+        };
+
+        function renderQrCodes(joinUrl, code) {
+            const miniEl = document.getElementById('qr-mini');
+            const largeEl = document.getElementById('qr-large');
+            miniEl.innerHTML = "";
+            largeEl.innerHTML = "";
+
+            new QRCode(miniEl, {
+                text: joinUrl,
+                width: 76,
+                height: 76,
+                correctLevel: QRCode.CorrectLevel.M
+            });
+
+            new QRCode(largeEl, {
+                text: joinUrl,
+                width: 760,
+                height: 760,
+                correctLevel: QRCode.CorrectLevel.M
+            });
+
+            document.getElementById('qr-modal-url').innerText = joinUrl;
+            document.getElementById('qr-modal-code').innerText = code;
+        }
+
+        function openQrModal() {
+            document.getElementById('qr-modal').classList.remove('hidden');
+        }
+
+        function closeQrModal() {
+            document.getElementById('qr-modal').classList.add('hidden');
+        }
+
+        function renderFinalBoard(data, sortedTeams) {
+            const state = data.state;
+            const modal = document.getElementById('final-modal');
+            const cfg = state.final_config;
+
+            if (!state.final_phase || !cfg) {
+                modal.classList.add('hidden');
+                return;
+            }
+
+            modal.classList.remove('hidden');
+            document.getElementById('final-board-cat').innerText = cfg.category || "Masterfrage";
+
+            const hiddenMsg = document.getElementById('final-board-hidden-msg');
+            const qWrap = document.getElementById('final-board-q-wrap');
+            const qImg = document.getElementById('final-board-q-img');
+            const ansBox = document.getElementById('final-board-answer-box');
+            const aImg = document.getElementById('final-board-a-img');
+
+            if (state.final_phase === 'wagering') {
+                hiddenMsg.classList.remove('hidden');
+                qWrap.classList.add('hidden');
+                ansBox.classList.add('hidden');
+            } else {
+                hiddenMsg.classList.add('hidden');
+                qWrap.classList.remove('hidden');
+                document.getElementById('final-board-question').innerText = cfg.question || "";
+                if (cfg.question_image) {
+                    qImg.src = cfg.question_image;
+                    qImg.classList.remove('hidden');
+                } else {
+                    qImg.classList.add('hidden');
+                }
+
+                if (state.final_phase === 'grading' && state.show_answer) {
+                    ansBox.classList.remove('hidden');
+                    document.getElementById('final-board-answer').innerText = cfg.answer || "";
+                    if (cfg.answer_image) {
+                        aImg.src = cfg.answer_image;
+                        aImg.classList.remove('hidden');
+                    } else {
+                        aImg.classList.add('hidden');
+                    }
+                } else {
+                    ansBox.classList.add('hidden');
+                }
+            }
+
+            // Große Teamkarten unter der Frage
+            const teamsContainer = document.getElementById('final-board-teams');
+            teamsContainer.innerHTML = "";
+            const subs = state.final_submissions || {};
+
+            sortedTeams.forEach(([team, pts]) => {
+                const sub = subs[team] || {};
+                let statusHtml = "";
+                let borderClass = "border-slate-700 bg-slate-900/90";
+
+                if (state.final_phase === 'wagering') {
+                    statusHtml = sub.wager_submitted
+                        ? `<span class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 text-sm font-bold">✓ Einsatz gesetzt</span>`
+                        : `<span class="inline-block px-3 py-1 rounded-full bg-slate-800 text-slate-400 text-sm">Setzt Einsatz...</span>`;
+                } else if (state.final_phase === 'answering') {
+                    statusHtml = sub.answer_submitted
+                        ? `<span class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 text-sm font-bold">✓ Antwort abgegeben</span>`
+                        : `<span class="inline-block px-3 py-1 rounded-full bg-slate-800 text-slate-400 text-sm">Schreibt Antwort...</span>`;
+                } else if (state.final_phase === 'grading') {
+                    if (sub.revealed) {
+                        if (sub.graded === true) borderClass = "border-emerald-400 bg-emerald-950/60";
+                        else if (sub.graded === false) borderClass = "border-red-500 bg-red-950/50";
+                        else borderClass = "border-amber-400 bg-slate-900";
+
+                        const gradeTag = sub.graded === true
+                            ? `<span class="text-emerald-300 font-black">✓ +${sub.wager}</span>`
+                            : (sub.graded === false ? `<span class="text-red-300 font-black">✗ -${sub.wager}</span>` : `<span class="text-amber-300 font-bold">Einsatz: ${sub.wager}</span>`);
+
+                        statusHtml = `
+                            <div class="pt-2 border-t border-slate-700/80 space-y-1">
+                                <div class="text-xl font-bold text-white break-words">„${sub.answer || "—"}“</div>
+                                <div class="text-sm">${gradeTag}</div>
+                            </div>
+                        `;
+                    } else {
+                        statusHtml = `<span class="inline-block px-3 py-1 rounded-full bg-slate-800 text-slate-400 text-sm">Antwort verdeckt</span>`;
+                    }
+                }
+
+                const card = document.createElement('div');
+                card.className = `rounded-2xl border-2 p-5 flex flex-col justify-between gap-3 shadow-xl ${borderClass}`;
+                card.innerHTML = `
+                    <div class="flex justify-between items-baseline gap-3">
+                        <div class="text-2xl font-black truncate">${team}</div>
+                        <div class="text-3xl font-mono font-black text-amber-400 shrink-0">${pts}</div>
+                    </div>
+                    <div>${statusHtml}</div>
+                `;
+                teamsContainer.appendChild(card);
+            });
+        }
+
+        function renderBoard(data) {
+            document.getElementById('board-title').innerText = data.title;
+            const categories = data.categories;
+            const state = data.state;
+
+            // Grid aufbauen
+            const grid = document.getElementById('grid-container');
+            grid.style.gridTemplateColumns = `repeat(${categories.length}, minmax(0, 1fr))`;
+            grid.innerHTML = "";
+
+            categories.forEach((cat, cIdx) => {
+                const theme = CATEGORY_THEMES[cat.color] || CATEGORY_THEMES.blue;
+                const col = document.createElement('div');
+                col.className = "flex flex-col gap-3";
+
+                const header = document.createElement('div');
+                header.className = `${theme.header} border-2 p-4 rounded-lg text-center font-bold text-lg uppercase flex items-center justify-center min-h-[4.5rem]`;
+                header.innerText = cat.name;
+                col.appendChild(header);
+
+                cat.questions.forEach((q, qIdx) => {
+                    const qId = `${cIdx}_${qIdx}`;
+                    const isPlayed = state.played.includes(qId);
+                    const btn = document.createElement('button');
+                    btn.className = isPlayed
+                        ? "flex-grow bg-slate-900/50 border border-slate-800 rounded-lg text-slate-700 font-bold text-2xl cursor-default min-h-[5rem]"
+                        : `flex-grow ${theme.tile} border-2 rounded-lg font-black text-3xl shadow-lg transition cursor-pointer min-h-[5rem]`;
+                    btn.innerText = isPlayed ? "—" : q.points;
+                    if (!isPlayed) {
+                        btn.onclick = () => sendAction("select_question", { cat: cIdx, q: qIdx });
+                    }
+                    col.appendChild(btn);
+                });
+                grid.appendChild(col);
+            });
+
+            // Live-Rangliste (absteigend nach Punkten)
+            const sb = document.getElementById('scoreboard');
+            sb.innerHTML = "";
+            const sortedTeams = Object.entries(state.scores).sort((a, b) => {
+                if (b[1] !== a[1]) return b[1] - a[1];
+                return a[0].localeCompare(b[0], 'de');
+            });
+
+            if (sortedTeams.length === 0) {
+                sb.innerHTML = `<span class="text-slate-500 text-sm">Noch keine Teams verbunden...</span>`;
+            }
+
+            sortedTeams.forEach(([team, pts], idx) => {
+                const online = data.connected_teams.includes(team);
+                const isLeader = idx === 0 && pts > 0;
+                const card = document.createElement('div');
+                card.onclick = () => manualScore(team);
+                card.className = isLeader
+                    ? "cursor-pointer bg-amber-950/60 hover:bg-amber-900/60 px-5 py-3 rounded-lg border-2 border-amber-400 flex items-center gap-4 shadow-lg"
+                    : "cursor-pointer bg-slate-800 hover:bg-slate-700 px-5 py-3 rounded-lg border border-slate-700 flex items-center gap-4";
+                card.innerHTML = `
+                    <div class="text-sm font-black px-2 py-0.5 rounded ${isLeader ? 'bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-300'}">#${idx + 1}</div>
+                    <div>
+                        <div class="font-bold flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                            ${team}
+                        </div>
+                    </div>
+                    <div class="text-2xl font-mono font-bold text-amber-400">${pts}</div>
+                `;
+                sb.appendChild(card);
+            });
+
+            // Masterfrage-Overlay aktualisieren
+            renderFinalBoard(data, sortedTeams);
+
+            // Modal für aktive Standard-Frage
+            const modal = document.getElementById('question-modal');
+            const aq = state.active_question;
+            if (!aq) {
+                modal.classList.add('hidden');
+                lastBuzzedTeam = null;
+                syncTimer(null, 10);
+            } else {
+                modal.classList.remove('hidden');
+                document.getElementById('modal-meta').innerText = `${aq.category_name} • ${aq.points} Punkte`;
+                document.getElementById('modal-question').innerText = aq.question;
+
+                const buzzBox = document.getElementById('buzzed-box');
+                if (state.buzzed_team) {
+                    if (state.buzzed_team !== lastBuzzedTeam && !state.show_answer) {
+                        playBuzzSound();
+                    }
+                    lastBuzzedTeam = state.buzzed_team;
+                    syncTimer(!state.show_answer ? state.timer_end : null, state.timer_duration);
+
+                    const pts = Number(aq.points) || 0;
+                    const penalty = Number(aq.wrong_penalty ?? Math.floor(pts * 0.5));
+                    document.getElementById('board-btn-correct').innerText = `✓ Richtig (+${pts} Pkt.)`;
+                    document.getElementById('board-btn-wrong').innerText = `✗ Falsch (-${penalty} Pkt.)`;
+                    buzzBox.classList.remove('hidden');
+                    document.getElementById('buzzed-team-name').innerText = state.buzzed_team;
+                } else {
+                    lastBuzzedTeam = null;
+                    syncTimer(null, state.timer_duration);
+                    buzzBox.classList.add('hidden');
+                }
+
+                document.getElementById('locked-info').innerText = state.locked_teams.length > 0
+                    ? `Bereits falsch geantwortet: ${state.locked_teams.join(", ")}`
+                    : "";
+
+                const qImgWrap = document.getElementById('modal-q-img-wrap');
+                const qImg = document.getElementById('modal-q-img');
+                if (aq.question_image) {
+                    qImg.src = aq.question_image;
+                    qImgWrap.classList.remove('hidden');
+                } else {
+                    qImg.src = "";
+                    qImgWrap.classList.add('hidden');
+                }
+
+                const ansBox = document.getElementById('modal-answer-box');
+                const aImgWrap = document.getElementById('modal-a-img-wrap');
+                const aImg = document.getElementById('modal-a-img');
+                const btnReveal = document.getElementById('btn-reveal');
+                const btnClose = document.getElementById('btn-close');
+
+                if (state.show_answer) {
+                    ansBox.classList.remove('hidden');
+                    document.getElementById('modal-answer').innerText = aq.answer || "";
+                    if (aq.answer_image) {
+                        aImg.src = aq.answer_image;
+                        aImgWrap.classList.remove('hidden');
+                    } else {
+                        aImg.src = "";
+                        aImgWrap.classList.add('hidden');
+                    }
+                    btnReveal.classList.add('hidden');
+                    btnClose.classList.remove('hidden');
+                } else {
+                    ansBox.classList.add('hidden');
+                    aImg.src = "";
+                    aImgWrap.classList.add('hidden');
+                    btnReveal.classList.remove('hidden');
+                    btnClose.classList.add('hidden');
+                }
+            }
+        }
+    </script>
+</body>
+</html>

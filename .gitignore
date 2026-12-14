@@ -1,0 +1,6 @@
+.dockerbuilds/
+.idea/
+.venv/
+boards/
+state/
+static/images/

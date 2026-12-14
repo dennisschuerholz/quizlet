@@ -1,0 +1,52 @@
+# IDE & Editor
+.idea/
+.vscode/
+
+# Python virtuelle Umgebungen
+.venv/
+
+# Node / npm
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Bytecode-Cache und temporäre Dateien
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+tmp/
+*.tmp
+*.bak
+
+# Lokale Datenbanken
+db.sqlite3.old
+db.sqlite3
+
+# Build-Artefakte
+#assets/
+#src/
+boards/
+state/
+static/images/
+
+# Umgebungsdateien & Secrets
+.env
+.env.*
+
+# Docker & Compose
+.dockerignore
+Dockerfile
+compose.yaml
+.meta/
+.dockerbuilds/
+
+# Git
+.git/
+.gitignore
+
+# System-Dateien
+.DS_Store
+Thumbs.db
