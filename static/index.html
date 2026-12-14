@@ -138,6 +138,15 @@
                     localStorage.setItem(storageKey, data.team_token);
                     return;
                 }
+                if (data.type === "renamed" && data.team_name) {
+                    localStorage.removeItem(`jeopardy_team_${code}_${teamName}`);
+                    teamName = data.team_name;
+                    if (data.team_token) {
+                        localStorage.setItem(`jeopardy_team_${code}_${teamName}`, data.team_token);
+                    }
+                    document.getElementById('display-team').innerText = teamName;
+                    return;
+                }
                 updateUI(data);
             };
 
@@ -149,6 +158,8 @@
                     document.getElementById('error-msg').innerText = "Board nicht gefunden!";
                 } else if (e.code === 4003) {
                     document.getElementById('error-msg').innerText = "Teamname bereits vergeben oder aktiv!";
+                } else if (e.code === 4005) {
+                    document.getElementById('error-msg').innerText = "Euer Team wurde vom Spielleiter entfernt.";
                 } else {
                     document.getElementById('error-msg').innerText = "Verbindung getrennt.";
                 }

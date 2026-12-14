@@ -20,7 +20,7 @@ Eine leichtgewichtige, selbstgehostete Web-Anwendung für Jeopardy-ähnliche Qui
 
 * **Drei synchronisierte Ansichten über WebSockets:**
   * **Board (`/board`):** Kategorien-Raster, Live-Rangliste (nach Punkten sortiert), QR-Code zum schnellen Beitreten, Buzzer-Signalton und manueller Antwort-Timer-Balken.
-  * **Spielleiter (`/host`):** Smartphone-optimierte Steuerung mit geheimer Lösungsansicht, Richtig/Falsch-Wertung, Timer-Start, manueller Punktekorrektur und Freigabe gesperrter Teamnamen.
+  * **Spielleiter (`/host`):** Smartphone-optimierte Steuerung mit geheimer Lösungsansicht, Richtig/Falsch-Wertung, Timer-Start, manueller Punktekorrektur, Team-Verwaltung (Umbenennen, Namens-Sperre lösen, Kicken) sowie vollständigem Board-Reset.
   * **Spieler-Buzzer (`/`):** Vollflächiger Smartphone-Buzzer mit Vibration, Sperr-Status bei falscher Antwort und Eingabemaske für die Masterfrage.
 * **Masterfrage (Final Jeopardy):**
   * Dreistufiger Ablauf: (1) Geheimer Einsatz (`0` bis aktueller Punktestand), (2) Freischaltung der Frage und geheime Antwortabgabe, (3) Einzelnes Aufdecken und Bewerten pro Team (`+Einsatz` / `-Einsatz`).
@@ -55,7 +55,7 @@ quizlet/
 
 ### 1. Verzeichnisse vorbereiten
 
-Lege im Projektverzeichnis die Unterordner boards, state und static/images an und platziere mindestens eine Board-Datei (z. B. boards/demo.json).
+Lege im Projektverzeichnis die Unterordner `boards/`, `state/` und `static/images/` an und platziere mindestens eine Board-Datei (z. B. `boards/demo.json`).
 
 ### 2. Container bauen und starten
 
@@ -157,7 +157,10 @@ Der Dateiname (ohne Endung, kleingeschrieben) ist gleichzeitig der Board-Code be
    * Teams buzzern; das schnellste Team wird auf dem Board mit Signalton hervorgehoben.
    * Optional: Spielleiter startet nach Aufruf des Teams den Antwort-Timer.
    * Spielleiter wertet mit Richtig (+Punkte) oder Falsch (-Strafpunkte, Team wird für diese Frage gesperrt).
-5. Masterfrage (optional zum Abschluss):
+5. Team-Verwaltung & Reset (`/host`):
+   * Über die Team-Buttons im Spielleiter-Panel lassen sich Punkte manuell korrigieren, Teamnamen live umbenennen (✏️), Namens-Sperren für einen Rejoin freigeben (🔓) oder Teams entfernen (✖).
+   * Über Reset im Header wird der gesamte Spielstand inklusive aller registrierten Teams, Tokens und Punkte zurückgesetzt.
+6. Masterfrage (optional zum Abschluss):
    * Im Spielleiter-Panel „1. Masterfrage starten (Einsatz)“ wählen (Frage bleibt zunächst verborgen).
    * Teams setzen geheim 0 bis max. ihren aktuellen Punktestand.
    * „2. Frage freischalten“ → Teams tippen ihre Antwort ein.

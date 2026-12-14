@@ -247,6 +247,20 @@
             }
         }
 
+        function renameTeam(oldName) {
+            const newName = prompt(`Neuer Teamname für "${oldName}":`, oldName);
+            if (newName === null) return;
+            const trimmed = newName.trim();
+            if (!trimmed || trimmed === oldName) return;
+            sendAction("rename_team", { old_name: oldName, new_name: trimmed });
+        }
+
+        function kickTeam(team) {
+            if (confirm(`Team "${team}" wirklich komplett entfernen (inkl. Punkte & Verbindung)?`)) {
+                sendAction("kick_team", { team });
+            }
+        }
+
         function renderFinalHost(data) {
             const state = data.state;
             const phase = state.final_phase;
@@ -439,27 +453,47 @@
             // Masterfrage-Panel
             renderFinalHost(data);
 
-            // Scores & Namens-Sperre
+            // Scores, Umbenennen, Token-Sperre & Kick
             const scoresEl = document.getElementById('host-scores');
             scoresEl.innerHTML = "";
             Object.entries(state.scores).forEach(([team, pts]) => {
+                const online = (data.connected_teams || []).includes(team);
                 const row = document.createElement('div');
-                row.className = "flex items-center gap-1 bg-slate-800 rounded-lg border border-slate-700 overflow-hidden";
+                row.className = "flex items-center bg-slate-800 rounded-lg border border-slate-700 overflow-hidden";
 
                 const scoreBtn = document.createElement('button');
-                scoreBtn.onclick = () => manualScore(team);
+                scoreBtn.addEventListener('click', () => manualScore(team));
                 scoreBtn.title = "Punkte manuell anpassen";
                 scoreBtn.className = "px-3 py-2 hover:bg-slate-700 text-sm flex items-center gap-2";
-                scoreBtn.innerHTML = `<span class="font-semibold">${team}</span><span class="font-mono font-bold text-amber-400">${pts}</span>`;
+                scoreBtn.innerHTML = `
+                    <span class="w-2 h-2 rounded-full ${online ? 'bg-emerald-400' : 'bg-slate-500'}"></span>
+                    <span class="font-semibold team-label"></span>
+                    <span class="font-mono font-bold text-amber-400">${pts}</span>
+                `;
+                scoreBtn.querySelector('.team-label').textContent = team;
+
+                const renameBtn = document.createElement('button');
+                renameBtn.addEventListener('click', () => renameTeam(team));
+                renameBtn.title = `Team "${team}" umbenennen`;
+                renameBtn.className = "px-2.5 py-2 hover:bg-amber-900/60 text-slate-300 hover:text-amber-300 border-l border-slate-700 text-xs";
+                renameBtn.innerText = "✏️";
 
                 const unlockBtn = document.createElement('button');
-                unlockBtn.onclick = () => releaseTeamLock(team);
-                unlockBtn.title = `Namens-Sperre für "${team}" freigeben`;
-                unlockBtn.className = "px-2.5 py-2 hover:bg-red-900/70 text-slate-400 hover:text-red-200 border-l border-slate-700 text-xs";
+                unlockBtn.addEventListener('click', () => releaseTeamLock(team));
+                unlockBtn.title = `Namens-Sperre für "${team}" freigeben (Rejoin erlauben)`;
+                unlockBtn.className = "px-2.5 py-2 hover:bg-slate-700 text-slate-400 hover:text-white border-l border-slate-700 text-xs";
                 unlockBtn.innerText = "🔓";
 
+                const kickBtn = document.createElement('button');
+                kickBtn.addEventListener('click', () => kickTeam(team));
+                kickBtn.title = `Team "${team}" kicken & löschen`;
+                kickBtn.className = "px-2.5 py-2 hover:bg-red-900/80 text-slate-400 hover:text-red-200 border-l border-slate-700 text-xs";
+                kickBtn.innerText = "✖";
+
                 row.appendChild(scoreBtn);
+                row.appendChild(renameBtn);
                 row.appendChild(unlockBtn);
+                row.appendChild(kickBtn);
                 scoresEl.appendChild(row);
             });
         }

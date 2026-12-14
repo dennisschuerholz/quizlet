@@ -93,6 +93,77 @@ class RoomManager:
         factor = self.board_config.get("wrong_penalty_factor", 0.5)
         return max(0, int(int(points) * float(factor)))
 
+    async def rename_team(self, old_name: str, new_name: str) -> bool:
+        old_name = old_name.strip()
+        new_name = new_name.strip()
+        if not old_name or not new_name or old_name == new_name:
+            return False
+        if old_name not in self.state["scores"] and old_name not in self.team_tokens:
+            return False
+        if new_name in self.state["scores"] or new_name in self.team_tokens:
+            return False
+
+        # Punkte & Tokens übertragen
+        if old_name in self.state["scores"]:
+            self.state["scores"][new_name] = self.state["scores"].pop(old_name)
+        if old_name in self.team_tokens:
+            self.team_tokens[new_name] = self.team_tokens.pop(old_name)
+
+        # Aktive Frage / Buzzer / Sperren / Masterfrage aktualisieren
+        if self.state.get("buzzed_team") == old_name:
+            self.state["buzzed_team"] = new_name
+        if old_name in self.state.get("locked_teams", []):
+            self.state["locked_teams"] = [
+                new_name if t == old_name else t for t in self.state["locked_teams"]
+            ]
+        if old_name in self.state.get("final_submissions", {}):
+            self.state["final_submissions"][new_name] = self.state["final_submissions"].pop(old_name)
+
+        # Aktiven WebSocket-Client umhängen & benachrichtigen
+        ws = self.players.pop(old_name, None)
+        if ws is not None:
+            self.players[new_name] = ws
+        sock = self.active_sockets.pop(old_name, None)
+        if sock is not None:
+            self.active_sockets[new_name] = sock
+            sock.state.team_name = new_name
+            try:
+                await sock.send_text(json.dumps({
+                    "type": "renamed",
+                    "old_name": old_name,
+                    "team_name": new_name,
+                    "team_token": self.team_tokens.get(new_name, "")
+                }))
+            except Exception:
+                pass
+
+        self.save_state()
+        return True
+
+    async def kick_team(self, team_name: str):
+        team_name = team_name.strip()
+        if not team_name:
+            return
+
+        self.state["scores"].pop(team_name, None)
+        self.state.get("final_submissions", {}).pop(team_name, None)
+        if self.state.get("buzzed_team") == team_name:
+            self.state["buzzed_team"] = None
+            self.state["timer_end"] = None
+        if team_name in self.state.get("locked_teams", []):
+            self.state["locked_teams"] = [t for t in self.state["locked_teams"] if t != team_name]
+
+        self.team_tokens.pop(team_name, None)
+        self.players.pop(team_name, None)
+        existing_ws = self.active_sockets.pop(team_name, None)
+        if existing_ws is not None:
+            try:
+                await existing_ws.close(code=4005, reason="Vom Spielleiter entfernt")
+            except Exception:
+                pass
+
+        self.save_state()
+
     def _sanitized_categories_for_players(self) -> list:
         # Fragen und Lösung an Spieler nur senden, wenn sie offiziell aufgedeckt wurde
         aq = self.state.get("active_question")
@@ -409,6 +480,15 @@ async def ws_host(websocket: WebSocket, code: str, token: str = ""):
                         except Exception:
                             pass
 
+            elif action == "rename_team":
+                old_name = str(msg.get("old_name", "")).strip()
+                new_name = str(msg.get("new_name", "")).strip()
+                await room.rename_team(old_name, new_name)
+
+            elif action == "kick_team":
+                team = str(msg.get("team", "")).strip()
+                await room.kick_team(team)
+
             elif action == "reset_board":
                 room.state["scores"] = {}
                 room.state["played"] = []
@@ -439,6 +519,7 @@ async def ws_host(websocket: WebSocket, code: str, token: str = ""):
             room.hosts.remove(websocket)
 
 
+@app.websocket("/ws/{code}/player/{team_name}")
 @app.websocket("/ws/{code}/player/{team_name}")
 async def ws_player(
     websocket: WebSocket,
@@ -474,6 +555,7 @@ async def ws_player(
         room.team_tokens[team_name] = team_token
 
     await websocket.accept()
+    websocket.state.team_name = team_name
     room.players[team_name] = websocket
     room.active_sockets[team_name] = websocket
 
@@ -493,24 +575,26 @@ async def ws_player(
     try:
         while True:
             msg = json.loads(await websocket.receive_text())
+            current_team = getattr(websocket.state, "team_name", team_name)
+
             if msg.get("action") == "buzz":
                 aq = room.state["active_question"]
                 if (
                     aq is not None
                     and not room.state["show_answer"]
                     and room.state["buzzed_team"] is None
-                    and team_name not in room.state["locked_teams"]
+                    and current_team not in room.state["locked_teams"]
                 ):
-                    room.state["buzzed_team"] = team_name
+                    room.state["buzzed_team"] = current_team
                     await room.broadcast()
 
             elif msg.get("action") == "submit_final_wager":
                 if room.state.get("final_phase") == "wagering":
-                    current_score = int(room.state["scores"].get(team_name, 0))
+                    current_score = int(room.state["scores"].get(current_team, 0))
                     max_wager = max(0, current_score)
                     raw_wager = int(msg.get("wager", 0))
                     wager = max(0, min(max_wager, raw_wager))
-                    sub = room.state.setdefault("final_submissions", {}).setdefault(team_name, {
+                    sub = room.state.setdefault("final_submissions", {}).setdefault(current_team, {
                         "wager": 0,
                         "wager_submitted": False,
                         "answer": "",
@@ -525,7 +609,7 @@ async def ws_player(
             elif msg.get("action") == "submit_final_answer":
                 if room.state.get("final_phase") == "answering":
                     answer_text = str(msg.get("answer", "")).strip()
-                    sub = room.state.setdefault("final_submissions", {}).setdefault(team_name, {
+                    sub = room.state.setdefault("final_submissions", {}).setdefault(current_team, {
                         "wager": 0,
                         "wager_submitted": False,
                         "answer": "",
@@ -538,10 +622,11 @@ async def ws_player(
                     await room.broadcast()
 
     except WebSocketDisconnect:
-        if room.active_sockets.get(team_name) == websocket:
-            del room.active_sockets[team_name]
-        if room.players.get(team_name) == websocket:
-            del room.players[team_name]
+        current_team = getattr(websocket.state, "team_name", team_name)
+        if room.active_sockets.get(current_team) == websocket:
+            del room.active_sockets[current_team]
+        if room.players.get(current_team) == websocket:
+            del room.players[current_team]
         await room.broadcast()
 
 
