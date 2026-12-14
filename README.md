@@ -12,6 +12,7 @@ Eine leichtgewichtige, selbstgehostete Web-Anwendung für Jeopardy-ähnliche Qui
 5. [Quiz-Boards konfigurieren (`boards/`)](#quiz-boards-konfigurieren-boards)
 6. [Spielablauf & Ansichten](#spielablauf--ansichten)
 7. [Sicherheit & Netzwerk-Hinweise](#sicherheit--netzwerk-hinweise)
+8. [Lizenz, Autor & Careware](#lizenz-autor--careware)
 
 ---
 
@@ -168,3 +169,10 @@ Der Dateiname (ohne Endung, kleingeschrieben) ist gleichzeitig der Board-Code be
 * Reverse Proxy WebSocket-Timeouts: Stelle am Proxy ggf. ausreichend hohe Read-/Idle-Timeouts (z. B. 300s oder höher) für WebSocket-Verbindungen ein, damit Smartphones während längerer Überlegungsphasen verbunden bleiben.
 * Lösungsschutz: Nicht ausgespielte Fragen, unaufgedeckte Antworten und geheime Einsätze werden serverseitig zurückgehalten und erst nach Freigabe durch den Spielleiter an Spieler-Clients gesendet.
 
+## Lizenz, Autor & Careware
+
+Dieses Projekt steht unter der **MIT-Lizenz** (siehe `LICENSE`). Nutzung, Anpassung und Weitergabe sind damit unkompliziert möglich.
+
+Entwickelt und konzipiert von [**Dennis Schürholz**](https://dennisschuerholz.de) aus Bremen für den Einsatz im Unterricht und in Gruppenrunden. Bei Fragen, Ideen oder Verbesserungen darf das Projekt gerne frei genutzt, angepasst und weitergeteilt werden. Die Idee geht auf verbreitete Spielprinzipien zurück, der Code wurde teilweise mit Unterstützung von Gemini entwickelt.
+
+**Careware-Hinweis:** Falls du das Tool in Unterricht, Workshops oder privaten Runden einsetzt oder weiterentwickelst und Freude daran hast, freue ich mich – ganz ohne Verpflichtung oder Erwartung –, wenn du die ehrenamtliche Arbeit der [**DLRG Bremen**](https://bremen.dlrg.de/spenden/spenden/) (Wasserrettung, (Rettungs-)Schwimmausbildung und schulische Kooperationen) mit einer kleinen Spende oder Unterstützung bedenkst.
