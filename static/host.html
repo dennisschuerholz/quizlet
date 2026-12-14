@@ -34,9 +34,14 @@
                 <div class="text-xs text-amber-400 uppercase font-bold">Spielleiter-Ansicht</div>
                 <h1 id="host-title" class="text-xl font-bold"></h1>
             </div>
-            <button onclick="logoutHost()" class="px-3 py-1.5 bg-slate-800 text-slate-300 rounded text-xs border border-slate-700">
-                Logout
-            </button>
+            <div class="flex items-center gap-2">
+                <button onclick="resetBoard()" class="px-3 py-1.5 bg-slate-800 hover:bg-red-900 text-slate-300 hover:text-red-100 rounded text-xs border border-slate-700">
+                    Reset
+                </button>
+                <button onclick="logoutHost()" class="px-3 py-1.5 bg-slate-800 text-slate-300 rounded text-xs border border-slate-700">
+                    Logout
+                </button>
+            </div>
         </div>
 
         <!-- Aktive Frage + Geheime Lösung -->
@@ -220,6 +225,12 @@
         function sendAction(action, payload = {}) {
             if (ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ action, ...payload }));
+            }
+        }
+
+        function resetBoard() {
+            if (confirm("Wirklich das gesamte Board inklusive aller Teams, Punkte und Spielstände zurücksetzen?")) {
+                sendAction("reset_board");
             }
         }
 

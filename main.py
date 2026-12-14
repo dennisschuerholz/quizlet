@@ -410,15 +410,26 @@ async def ws_host(websocket: WebSocket, code: str, token: str = ""):
                             pass
 
             elif action == "reset_board":
+                room.state["scores"] = {}
                 room.state["played"] = []
                 room.state["active_question"] = None
                 room.state["buzzed_team"] = None
                 room.state["locked_teams"] = []
                 room.state["show_answer"] = False
+                room.state["timer_end"] = None
                 room.state["final_phase"] = None
                 room.state["final_submissions"] = {}
-                for t in room.state["scores"]:
-                    room.state["scores"][t] = 0
+
+                room.team_tokens.clear()
+                existing_sockets = list(room.active_sockets.values())
+                room.active_sockets.clear()
+                room.players.clear()
+
+                for p_ws in existing_sockets:
+                    try:
+                        await p_ws.close(code=4000, reason="Spielstand zurückgesetzt")
+                    except Exception:
+                        pass
                 room.save_state()
 
             await room.broadcast()
